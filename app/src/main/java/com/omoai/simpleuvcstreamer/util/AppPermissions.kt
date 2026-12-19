@@ -38,6 +38,9 @@ object AppPermissions {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (Build.VERSION.SDK_INT >= 37) {
+            list.add(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
         return list.toTypedArray()
     }
 

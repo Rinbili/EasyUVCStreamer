@@ -1,3 +1,24 @@
+# UVC 立传 · Cymple 单目嘴捕版
+
+基于 [EasyUVCStreamer 1.7](https://github.com/ShirasawaSama/EasyUVCStreamer/tree/1.7)，包名 `com.omoai.simpleuvcstreamer.cymple`。沿用上游 UVC 采集，直接从 JNI 的最新 JPEG 帧向 PC 发送 [Cymple V2 图像包](https://github.com/Dominocs/Project_Cymple/tree/main/esp%E6%BA%90%E4%BB%A3%E7%A0%81/src)。只发送通道 1，设备标志为 2。无需 PC 转发脚本或 CympleLink。暂未在 Quest 3 和具体 GC0308 模组上实测。
+
+1. PC 端开启 Cymple 的单目嘴捕，头显和 PC 接入同一可信局域网。请使用支持 UVC 的摄像头板。
+2. 在头显打开应用，允许 USB 摄像头访问。先打开 **Cymple 单目嘴捕 · 通道 1**，再选择通道 1 的摄像头、分辨率和帧率，开启采集。首次建议尝试 320×240、30 FPS，以相机实际支持为准。
+3. PC 地址留空时，应用监听 239.255.0.100:23302，使用首个符合格式的私网心跳来源。5 秒无心跳则停止发送并重新发现。也可在开启直连前填写 PC 私网 IPv4，固定发送到该地址 UDP 23303，无需等待心跳。
+4. 发送 FPS 仅反映本机发包，请在 PC 预览确认画面。单帧超过 65535 字节或 JPEG 不完整会被跳过，可调低分辨率。若只有发送计数，请核对 PC 地址和网络是否允许 Cymple 接收 UDP。
+5. 直连默认关闭，设置会保留。启用时暂停上游全部 HTTP 串流，关闭直连会恢复 HTTP 服务。要完全停发画面，请先停止各通道采集。视频和发现协议均无加密或身份验证，多台 PC 时建议手动填写目标地址。
+
+## 构建 Quest ARM64 测试版
+
+使用 JDK 25、Android SDK Platform 37.0 和 Build Tools 37。设置 ANDROID_HOME，Windows 用 gradlew.bat。下面的脚本会校验上游发布 APK 的 SHA-256，只提取未修改的 ARM64 采集库和 C++ 运行库，不需要本地 NDK。若改动 C++ 或 JNI 接口，请改用上游完整原生构建。
+
+```sh
+python scripts/prepare-quest.py
+./gradlew -PquestPrebuilt=true :app:testDebugUnitTest :app:assembleDebug
+```
+
+测试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，使用本机调试签名。以下为上游 HTTP 模式说明。
+
 # EasyUVCStreamer（UVC 立传）
 
 用 Android 手机当 USB Host，把 UVC 摄像头的 **原始 MJPEG** 低延迟推到局域网。

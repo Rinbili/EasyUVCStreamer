@@ -18,6 +18,8 @@ val releaseStoreFile: File? =
         file(releaseStorePath).takeIf { it.isFile }
     }
 
+val questPrebuilt = providers.gradleProperty("questPrebuilt").orNull == "true"
+
 android {
     namespace = "com.omoai.simpleuvcstreamer"
     // Platform package is platforms;android-37.0; tell AGP the minor explicitly.
@@ -28,20 +30,20 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.omoai.simpleuvcstreamer"
+        applicationId = "com.omoai.simpleuvcstreamer.cymple"
         // API 28+: libhv (FORTIFY) needs __sendto_chk; keep minSdk in sync with NDK platform.
         minSdk = 28
         targetSdk = 37
         versionCode = providers.gradleProperty("releaseVersionCode").orNull?.toIntOrNull() ?: 2
-        versionName = providers.gradleProperty("releaseVersionName").orNull ?: "1.1"
+        versionName = providers.gradleProperty("releaseVersionName").orNull ?: "1.7-cymple.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += if (questPrebuilt) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
 
-        externalNativeBuild {
+        if (!questPrebuilt) externalNativeBuild {
             cmake {
                 val vcpkgRoot = System.getenv("VCPKG_ROOT") ?: "${System.getProperty("user.home")}/vcpkg"
                 val ndkDir = System.getenv("ANDROID_NDK_HOME")
@@ -97,7 +99,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    externalNativeBuild {
+    if (questPrebuilt) {
+        sourceSets["main"].jniLibs.directories.add(file("quest-libs").path)
+    } else externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"

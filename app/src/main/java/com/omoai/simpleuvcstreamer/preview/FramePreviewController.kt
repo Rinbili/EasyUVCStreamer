@@ -7,7 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.ImageView
 import com.omoai.simpleuvcstreamer.util.FileLogger
-import com.omoai.simpleuvcstreamer.uvc.UvcNative
+import com.omoai.simpleuvcstreamer.uvc.FrameTap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -82,7 +82,7 @@ class FramePreviewController(
 
         // Native owns streaming truth and returns null when there is no frame yet.
         val jpeg = try {
-            UvcNative.nativeTakeLatestFrame(channel)
+            FrameTap.takePreview(channel)
         } catch (t: Throwable) {
             FileLogger.log("preview: takeLatestFrame failed: ${t.message}")
             return
@@ -95,7 +95,7 @@ class FramePreviewController(
                     "preview: still no frame after " +
                         "${emptyPolls * POLL_INTERVAL_MS / 1000}s, re-asserting native preview",
                 )
-                UvcNative.nativeSetPreviewEnabled(channel, true)
+                FrameTap.previewEnabled(channel, true)
             }
             return
         }
@@ -178,7 +178,7 @@ class FramePreviewController(
 
     fun setEnabled(enabled: Boolean) {
         if (previewEnabled.get() == enabled) {
-            if (enabled) UvcNative.nativeSetPreviewEnabled(channel, true)
+            if (enabled) FrameTap.previewEnabled(channel, true)
             return
         }
         previewEnabled.set(enabled)
@@ -189,7 +189,7 @@ class FramePreviewController(
             FileLogger.log("preview: disabled")
         }
         // Native only copies JPEG into the preview slot when this is true.
-        UvcNative.nativeSetPreviewEnabled(channel, enabled)
+        FrameTap.previewEnabled(channel, enabled)
         if (enabled) {
             markWaiting()
             ensureWorker()
@@ -213,7 +213,7 @@ class FramePreviewController(
     /** Re-assert native flag after USB close/reopen (close must not leave preview stuck). */
     fun syncNative() {
         if (!previewEnabled.get()) return
-        UvcNative.nativeSetPreviewEnabled(channel, true)
+        FrameTap.previewEnabled(channel, true)
         ensureWorker()
     }
 
@@ -223,7 +223,7 @@ class FramePreviewController(
 
     fun release() {
         previewEnabled.set(false)
-        UvcNative.nativeSetPreviewEnabled(channel, false)
+        FrameTap.previewEnabled(channel, false)
         worker?.interrupt()
         worker = null
         pendingFrame.getAndSet(null)?.let { if (!it.isRecycled) it.recycle() }

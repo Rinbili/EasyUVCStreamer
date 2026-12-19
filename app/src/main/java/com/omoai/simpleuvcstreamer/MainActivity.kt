@@ -37,6 +37,7 @@ import com.omoai.simpleuvcstreamer.service.BatteryKeepAlive
 import com.omoai.simpleuvcstreamer.service.CaptureKeepAlive
 import com.omoai.simpleuvcstreamer.service.CaptureService
 import com.omoai.simpleuvcstreamer.stream.HttpStreamController
+import com.omoai.simpleuvcstreamer.stream.MouthProtocol
 import com.omoai.simpleuvcstreamer.stream.NetworkAddresses
 import com.omoai.simpleuvcstreamer.ui.SafeArea
 import com.omoai.simpleuvcstreamer.usb.UsbAutoLaunch
@@ -129,7 +130,33 @@ class MainActivity : AppCompatActivity(), CaptureService.Listener {
                 tvFps.visibility = View.GONE
             }
             refreshHttpUi(forceList = false)
+            capture?.let { findViewById<TextView>(R.id.mouthStatus).text = it.mouthStatus }
             fpsHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun bindMouth(service: CaptureService) {
+        val toggle = findViewById<MaterialSwitch>(R.id.switchMouth)
+        val address = findViewById<TextInputEditText>(R.id.mouthAddress)
+        fun render() {
+            address.isEnabled = !service.mouthEnabled
+            findViewById<View>(R.id.httpCard).visibility = if (service.mouthEnabled) View.GONE else View.VISIBLE
+            findViewById<TextView>(R.id.mouthStatus).text = service.mouthStatus
+        }
+        toggle.setOnCheckedChangeListener(null)
+        toggle.isChecked = service.mouthEnabled
+        address.setText(service.mouthAddress)
+        render()
+        toggle.setOnCheckedChangeListener { _, enabled ->
+            val ip = address.text.toString().trim()
+            if (enabled && ip.isNotEmpty() && MouthProtocol.localIp(ip) == null) {
+                toggle.isChecked = false
+                address.error = getString(R.string.mouth_error)
+                return@setOnCheckedChangeListener
+            }
+            address.error = null
+            service.configureMouth(enabled, ip)
+            render()
         }
     }
 
@@ -137,6 +164,7 @@ class MainActivity : AppCompatActivity(), CaptureService.Listener {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val service = (binder as CaptureService.LocalBinder).service()
             capture = service
+            bindMouth(service)
             bound = true
             service.addListener(this@MainActivity)
             pendingAttachDevice?.let {

@@ -14,6 +14,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.omoai.simpleuvcstreamer.R
 import com.omoai.simpleuvcstreamer.stream.HttpStreamController
+import com.omoai.simpleuvcstreamer.stream.CympleSender
 import com.omoai.simpleuvcstreamer.usb.UsbDeviceMonitor
 import com.omoai.simpleuvcstreamer.usb.UvcDeviceFinder
 import com.omoai.simpleuvcstreamer.util.AppPermissions
@@ -37,6 +38,23 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
         private set
     lateinit var http: HttpStreamController
         private set
+    private val mouth = CympleSender(this)
+    private val mouthPrefs by lazy { getSharedPreferences("mouth", MODE_PRIVATE) }
+    val mouthEnabled get() = mouthPrefs.getBoolean("enabled", false)
+    val mouthAddress get() = mouthPrefs.getString("ip", "").orEmpty()
+    val mouthStatus get() = mouth.status
+
+    fun configureMouth(enabled: Boolean, ip: String) {
+        mouthPrefs.edit().putBoolean("enabled", enabled).putString("ip", ip).apply()
+        if (enabled) http.stop() else http.ensureStarted()
+        syncMouth()
+        notifyUi()
+    }
+
+    private fun syncMouth() {
+        mouth.update(mouthAddress.takeIf { mouthEnabled }, channels[0].session.isStreaming)
+    }
+
     private lateinit var usbMonitor: UsbDeviceMonitor
     private class Channel(val session: UvcSession) {
         var device: UsbDevice? = null
@@ -118,6 +136,7 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
         visibleChannels = (listOf(0) + saved.filter { it in channels.indices }).distinct()
         selectedChannel = layoutPrefs.getInt("selected", 0).takeIf { it in visibleChannels } ?: 0
         http = HttpStreamController(this)
+        syncMouth()
         nativeReady = UvcNative.isLibLoaded && runCatching { UvcNative.nativeInit() == 0 }.getOrDefault(false)
         if (!nativeReady) {
             channels.forEach { it.status = getString(R.string.status_lib_missing) }
@@ -153,6 +172,7 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (::usbMonitor.isInitialized) usbMonitor.unregister()
+        mouth.update(null, false)
         channels.forEach { it.session.close() }
         http.stop()
         locks.release()
@@ -183,6 +203,7 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
         }
         if (selected.device?.deviceName != device.deviceName) {
             selected.session.close()
+            syncMouth()
             selected.modes = emptyList()
             selected.mode = null
             selected.fps = 0
@@ -237,6 +258,7 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
         channel.status = getString(R.string.status_idle)
     }
     private fun updateKeepAlive() {
+        syncMouth()
         val wanted = channels.any { it.wanted }
         CaptureKeepAlive.setWantStreaming(this, wanted)
         if (anyStreaming) locks.acquire() else locks.release()
@@ -247,8 +269,8 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
         }
         notifyUi()
     }
-    fun applyHttpPort(port: Int): Boolean = http.applyPort(port).also { notifyUi() }
-    fun ensureHttpRunning() { http.ensureStarted(); notifyUi() }
+    fun applyHttpPort(port: Int): Boolean = !mouthEnabled && http.applyPort(port).also { notifyUi() }
+    fun ensureHttpRunning() { if (!mouthEnabled) http.ensureStarted(); notifyUi() }
 
     override fun onDeviceAttached(device: UsbDevice?) {
         handler.postDelayed({
@@ -436,7 +458,7 @@ class CaptureService : Service(), UsbDeviceMonitor.Listener {
 
     private fun notifyUi() { handler.post { listeners.forEach { it.onCaptureStateChanged() } } }
     companion object {
-        const val ACTION_USB_PERMISSION = "com.omoai.simpleuvcstreamer.USB_PERMISSION"
+        const val ACTION_USB_PERMISSION = "com.omoai.simpleuvcstreamer.cymple.USB_PERMISSION"
         const val ACTION_KEEP = "com.omoai.simpleuvcstreamer.action.KEEP"
         const val ACTION_STOP = "com.omoai.simpleuvcstreamer.action.STOP"
     }
